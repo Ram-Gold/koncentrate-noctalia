@@ -183,6 +183,7 @@ local function openItemMenu(item: any)
     panel.openContextMenu({
         onActivate = "onItemMenuActivate",
         context = item.id,
+        maxVisible = 20,
         items = entries,
     })
 end
