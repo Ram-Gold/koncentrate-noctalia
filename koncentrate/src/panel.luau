@@ -18,8 +18,9 @@ local editTargetId: string? = nil
 local editIsGroup = false
 local draftName = ""
 local draftDeadline = "" -- "YYYY-MM-DD" or ""
-local calYear = 2026
-local calMonth = 12
+local initY, initM, _ = common.todayYMD()
+local calYear = initY
+local calMonth = initM
 
 local lastIntentNonce = ""
 local render: () -> ()
@@ -148,7 +149,13 @@ local function openItemMenu(item: any)
 
     if type(item.taskName) == "string" and item.taskName ~= "" then
         local title = item.taskName
-        if #title > 28 then
+        local charLen = utf8.len(title)
+        if charLen and charLen > 28 then
+            local cutByte = utf8.offset(title, 26)
+            if cutByte and cutByte > 1 then
+                title = string.sub(title, 1, cutByte - 1) .. "..."
+            end
+        elseif not charLen and #title > 28 then
             title = string.sub(title, 1, 25) .. "..."
         end
         table.insert(entries, { kind = "header", label = title })
@@ -566,7 +573,7 @@ local function taskComposerView(phaseColor: string, onPhaseColor: string, panelH
             }),
             ui.label({
                 text = isNew and noctalia.tr("todo.new_task") or noctalia.tr("menu.edit"),
-                fontSize = 14,
+                fontSize = 15,
                 fontWeight = "bold",
                 color = "on_surface",
                 flexGrow = 1,
@@ -583,29 +590,35 @@ local function taskComposerView(phaseColor: string, onPhaseColor: string, panelH
             }),
         }),
 
-        -- Task name input
-        ui.column({ key = "composer-input-wrap", gap = 6, align = "stretch" }, {
-            ui.input({
-                key = "composer-name-" .. tostring(editTargetId),
-                value = draftName,
-                placeholder = noctalia.tr("todo.task_placeholder"),
-                controlSize = "md",
-                focus = true,
-                onChange = function(v)
-                    draftName = v or ""
-                end,
-                onSubmit = function(v)
-                    draftName = v or ""
-                    commitEdit()
-                end,
+        -- Scrollable composer body so the calendar stays usable even at minimum panel_height (400px)
+        ui.scroll({
+            key = "composer-scroll",
+            flexGrow = 1,
+            gap = 10,
+            align = "stretch",
+            justify = "start",
+        }, {
+            ui.column({ key = "composer-input-wrap", gap = 6, align = "stretch" }, {
+                ui.input({
+                    key = "composer-name-" .. tostring(editTargetId),
+                    value = draftName,
+                    placeholder = noctalia.tr("todo.task_placeholder"),
+                    controlSize = "md",
+                    focus = true,
+                    onChange = function(v)
+                        draftName = v or ""
+                    end,
+                    onSubmit = function(v)
+                        draftName = v or ""
+                        commitEdit()
+                    end,
+                }),
+                ui.row({ key = "composer-date-row", align = "center", gap = 6 }, {
+                    statusChip,
+                }),
             }),
-            ui.row({ key = "composer-date-row", align = "center", gap = 6 }, {
-                statusChip,
-            }),
+            floatingCalendarCard(phaseColor, onPhaseColor),
         }),
-
-        -- Floating date picker card
-        floatingCalendarCard(phaseColor, onPhaseColor),
     })
 end
 
@@ -703,10 +716,9 @@ local function taskRow(task: any, parentGroup: any?, phaseColor: string, onPhase
             text = titleText,
             variant = "ghost",
             contentAlign = "start",
-            controlSize = "sm",
             height = 22,
             fontSize = 13,
-            color = isDone and "on_surface/0.48" or "on_surface",
+            opacity = isDone and 0.48 or 1.0,
             onClick = function()
                 beginEditExisting(task)
             end,
@@ -719,6 +731,7 @@ local function taskRow(task: any, parentGroup: any?, phaseColor: string, onPhase
     if deadlineBadge ~= "" then
         table.insert(textStack, ui.row({
             key = "dl-wrap-" .. task.id,
+            paddingH = 8,
             gap = 4,
             align = "center",
         }, {
@@ -746,17 +759,17 @@ local function taskRow(task: any, parentGroup: any?, phaseColor: string, onPhase
         and (common.resolveColorHex(task.backgroundColor) ~= "" and tintColor or "surface_container/0.0")
         or tintColor
 
-    local rowChildren = {}
+    local leadingControls = {}
     if isChild then
-        table.insert(rowChildren, ui.box({ width = 10 }))
+        table.insert(leadingControls, ui.box({ width = 10 }))
     end
-    table.insert(rowChildren, ui.dragSource({
+    table.insert(leadingControls, ui.dragSource({
         key = "grip-" .. task.id,
         dragType = DRAG_TASK,
         payload = task.id,
-        previewAncestor = 1,
+        previewAncestor = 2,
         liftFromLayout = true,
-        width = 16,
+        width = 14,
         height = 20,
         align = "center",
         justify = "center",
@@ -764,31 +777,39 @@ local function taskRow(task: any, parentGroup: any?, phaseColor: string, onPhase
     }, {
         ui.glyph({ name = "grip-vertical", size = 13, color = "on_surface/0.32" }),
     }))
-    table.insert(rowChildren, checkbox)
-    table.insert(rowChildren, ui.column({
-        key = "txt-" .. task.id,
-        flexGrow = 1,
-        gap = 2,
-        align = "stretch",
-    }, textStack))
-    table.insert(rowChildren, ui.row({
-        key = "del-" .. task.id,
-        width = 20,
-        height = 20,
-        radius = 6,
-        align = "center",
-        justify = "center",
-        tooltip = noctalia.tr("menu.delete"),
-        onClick = function()
-            common.sendCmd("item_remove", { id = task.id })
-        end,
-    }, {
-        ui.glyph({ name = "x", size = 13, color = "on_surface/0.4" }),
-    }))
+    table.insert(leadingControls, checkbox)
+
+    local rowChildren = {
+        ui.row({
+            key = "tlead-" .. task.id,
+            gap = 5,
+            align = "center",
+        }, leadingControls),
+        ui.column({
+            key = "txt-" .. task.id,
+            flexGrow = 1,
+            gap = 2,
+            align = "stretch",
+        }, textStack),
+        ui.row({
+            key = "del-" .. task.id,
+            width = 20,
+            height = 20,
+            radius = 6,
+            align = "center",
+            justify = "center",
+            tooltip = noctalia.tr("menu.delete"),
+            onClick = function()
+                common.sendCmd("item_remove", { id = task.id })
+            end,
+        }, {
+            ui.glyph({ name = "x", size = 13, color = "on_surface/0.4" }),
+        }),
+    }
 
     return ui.row({
         key = "task-row-" .. task.id .. (isDone and "-d" or "") .. (task.backgroundColor or ""),
-        gap = 6,
+        gap = 0,
         align = "center",
         paddingV = 5,
         paddingH = 8,
@@ -832,55 +853,61 @@ local function groupCard(group: any, phaseColor: string, onPhaseColor: string)
         }, {
             ui.row({
                 key = "grp-hdr-" .. group.id .. (isCollapsed and "-c" or "-o") .. (group.backgroundColor or ""),
-                gap = 5,
+                gap = 0,
                 align = "center",
                 paddingV = 5,
                 paddingH = 8,
             }, {
-                ui.dragSource({
-                    key = "grip-" .. group.id,
-                    dragType = DRAG_GROUP,
-                    payload = group.id,
-                    previewAncestor = 2,
-                    liftFromLayout = true,
-                    width = 16,
-                    height = 20,
-                    align = "center",
-                    justify = "center",
-                    tooltip = noctalia.tr("todo.drag_hint"),
-                }, {
-                    ui.glyph({ name = "grip-vertical", size = 13, color = "on_surface/0.32" }),
-                }),
                 ui.row({
-                    key = "chev-" .. group.id,
-                    width = 18,
-                    height = 18,
+                    key = "glead-" .. group.id,
+                    gap = 4,
                     align = "center",
-                    justify = "center",
-                    onClick = function()
-                        common.sendCmd("group_toggle", { id = group.id })
-                    end,
                 }, {
-                    ui.glyph({
-                        name = isCollapsed and "chevron-right" or "chevron-down",
-                        size = 14,
-                        color = "on_surface/0.65",
+                    ui.dragSource({
+                        key = "grip-" .. group.id,
+                        dragType = DRAG_GROUP,
+                        payload = group.id,
+                        previewAncestor = 3,
+                        liftFromLayout = true,
+                        width = 14,
+                        height = 20,
+                        align = "center",
+                        justify = "center",
+                        tooltip = noctalia.tr("todo.drag_hint"),
+                    }, {
+                        ui.glyph({ name = "grip-vertical", size = 13, color = "on_surface/0.32" }),
                     }),
-                }),
-                ui.row({
-                    key = "fld-" .. group.id,
-                    width = 18,
-                    height = 18,
-                    align = "center",
-                    justify = "center",
-                    onClick = function()
-                        common.sendCmd("group_toggle", { id = group.id })
-                    end,
-                }, {
-                    ui.glyph({
-                        name = isCollapsed and "folder" or "folder-open",
-                        size = 15,
-                        color = accentColor,
+                    ui.row({
+                        key = "chev-" .. group.id,
+                        width = 14,
+                        height = 18,
+                        align = "center",
+                        justify = "center",
+                        onClick = function()
+                            common.sendCmd("group_toggle", { id = group.id })
+                        end,
+                    }, {
+                        ui.glyph({
+                            name = isCollapsed and "chevron-right" or "chevron-down",
+                            size = 14,
+                            color = "on_surface/0.65",
+                        }),
+                    }),
+                    ui.row({
+                        key = "fld-" .. group.id,
+                        width = 15,
+                        height = 18,
+                        align = "center",
+                        justify = "center",
+                        onClick = function()
+                            common.sendCmd("group_toggle", { id = group.id })
+                        end,
+                    }, {
+                        ui.glyph({
+                            name = isCollapsed and "folder" or "folder-open",
+                            size = 15,
+                            color = accentColor,
+                        }),
                     }),
                 }),
                 ui.button({
@@ -888,7 +915,6 @@ local function groupCard(group: any, phaseColor: string, onPhaseColor: string)
                     text = group.taskName or "",
                     variant = "ghost",
                     contentAlign = "start",
-                    controlSize = "sm",
                     height = 24,
                     fontSize = 13,
                     flexGrow = 1,
@@ -900,35 +926,41 @@ local function groupCard(group: any, phaseColor: string, onPhaseColor: string)
                     end,
                 }),
                 ui.row({
-                    key = "gbadge-" .. group.id,
-                    paddingH = 7,
-                    paddingV = 1,
-                    radius = 9,
-                    fill = phaseColor .. "/0.85",
+                    key = "gtrail-" .. group.id,
+                    gap = 5,
                     align = "center",
-                    justify = "center",
                 }, {
-                    ui.label({
-                        text = string.format("%d/%d", doneCount, totalCount),
-                        fontSize = 10,
-                        fontWeight = "bold",
-                        color = onPhaseColor,
-                        maxLines = 1,
+                    ui.row({
+                        key = "gbadge-" .. group.id,
+                        paddingH = 7,
+                        paddingV = 1,
+                        radius = 9,
+                        fill = phaseColor .. "/0.85",
+                        align = "center",
+                        justify = "center",
+                    }, {
+                        ui.label({
+                            text = string.format("%d/%d", doneCount, totalCount),
+                            fontSize = 10,
+                            fontWeight = "bold",
+                            color = onPhaseColor,
+                            maxLines = 1,
+                        }),
                     }),
-                }),
-                ui.row({
-                    key = "gdel-" .. group.id,
-                    width = 20,
-                    height = 20,
-                    radius = 6,
-                    align = "center",
-                    justify = "center",
-                    tooltip = noctalia.tr("menu.delete"),
-                    onClick = function()
-                        common.sendCmd("item_remove", { id = group.id })
-                    end,
-                }, {
-                    ui.glyph({ name = "x", size = 13, color = "on_surface/0.4" }),
+                    ui.row({
+                        key = "gdel-" .. group.id,
+                        width = 20,
+                        height = 20,
+                        radius = 6,
+                        align = "center",
+                        justify = "center",
+                        tooltip = noctalia.tr("menu.delete"),
+                        onClick = function()
+                            common.sendCmd("item_remove", { id = group.id })
+                        end,
+                    }, {
+                        ui.glyph({ name = "x", size = 13, color = "on_surface/0.4" }),
+                    }),
                 }),
             }),
         })
@@ -961,7 +993,7 @@ local function rootInsertZone(index: number)
         accepts = { DRAG_TASK, DRAG_GROUP },
         value = "root:" .. tostring(index),
         onDrop = "onItemDropped",
-        height = 2,
+        height = 1,
         radius = 4,
         expandOnDrag = true,
         hitSlop = 12,
@@ -993,7 +1025,7 @@ render = function()
         return
     end
 
-    -- To-Do header
+    -- To-Do header (Tier 1: 15px bold section title; Tier 3: 11px counter)
     local todoHeader = ui.row({
         key = "todo-header",
         gap = 6,
@@ -1001,21 +1033,24 @@ render = function()
     }, {
         ui.label({
             text = noctalia.tr("todo.title"),
-            fontSize = 14,
+            fontSize = 15,
             fontWeight = "bold",
             color = "on_surface",
         }),
         ui.label({
             text = string.format("(%d/%d)", tasks.done or 0, tasks.total or 0),
-            fontSize = 12,
+            fontSize = 11,
             color = "on_surface/0.55",
             flexGrow = 1,
         }),
         ui.button({
             key = "btn-settings",
             glyph = "settings",
+            glyphSize = 14,
             variant = "ghost",
-            controlSize = "sm",
+            width = 24,
+            height = 24,
+            opacity = 0.75,
             tooltip = noctalia.tr("panel.settings"),
             onClick = function()
                 noctalia.openSettings()
@@ -1055,7 +1090,7 @@ render = function()
         }))
     end
 
-    -- Footer: + New Task | + New Group | spacer | Trash (clear completed)
+    -- Footer (Tier 3: compact 11px secondary actions so they stay subordinate to header & tasks)
     local footer = ui.row({
         key = "todo-footer",
         gap = 4,
@@ -1064,9 +1099,12 @@ render = function()
         ui.button({
             key = "btn-new-task",
             glyph = "plus",
+            glyphSize = 13,
             text = noctalia.tr("todo.new_task"),
+            fontSize = 11,
             variant = "ghost",
-            controlSize = "sm",
+            height = 24,
+            opacity = 0.75,
             onClick = function()
                 beginNewTask()
             end,
@@ -1074,9 +1112,12 @@ render = function()
         ui.button({
             key = "btn-new-group",
             glyph = "folder-plus",
+            glyphSize = 13,
             text = noctalia.tr("todo.new_group"),
+            fontSize = 11,
             variant = "ghost",
-            controlSize = "sm",
+            height = 24,
+            opacity = 0.75,
             onClick = function()
                 beginNewGroup()
             end,
@@ -1085,8 +1126,11 @@ render = function()
         ui.button({
             key = "btn-clear-done",
             glyph = "trash",
+            glyphSize = 13,
             variant = "ghost",
-            controlSize = "sm",
+            width = 24,
+            height = 24,
+            opacity = 0.75,
             enabled = (tasks.done or 0) > 0,
             tooltip = noctalia.tr("todo.clear_done"),
             onClick = function()
@@ -1098,7 +1142,7 @@ render = function()
     local todoSection = ui.column({
         key = "todo-section",
         flexGrow = 1,
-        gap = 5,
+        gap = 3,
         align = "stretch",
     }, {
         todoHeader,
@@ -1117,7 +1161,7 @@ render = function()
     panel.render(ui.column({
         key = "koncentrate-panel-root",
         height = panelHeight,
-        gap = 10,
+        gap = 8,
         align = "stretch",
     }, {
         timerUi.render(timer, "panel"),
@@ -1134,7 +1178,12 @@ local function consumePanelIntent(intent: any)
     if type(intent.nonce) == "string" and intent.nonce == lastIntentNonce then
         return
     end
+    if type(intent.sentAtMs) == "number" and (noctalia.nowMs() - intent.sentAtMs) > 5000 then
+        noctalia.state.set(common.STATE_PANEL_INTENT, nil)
+        return
+    end
     lastIntentNonce = intent.nonce or ""
+    noctalia.state.set(common.STATE_PANEL_INTENT, nil)
 
     if intent.action == "new_task" then
         beginNewTask()

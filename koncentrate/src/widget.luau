@@ -40,10 +40,7 @@ local function render()
     if showTime then
         local timeText = timer.display or "25:00"
         if isVertical then
-            local mm, ss = string.match(timeText, "^(%d+):(%d+)$")
-            if mm and ss then
-                timeText = mm .. "\n" .. ss
-            end
+            timeText = (string.gsub(timeText, ":", "\n"))
         end
         table.insert(children, ui.label({
             key = "bar-time",

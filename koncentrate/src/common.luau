@@ -249,27 +249,27 @@ end
 -- Format deadline badge (date-only: Today, Tomorrow, Weekday within 7 days, or "Mon DD")
 function M.formatDeadlineBadge(deadline: string?): string
     local parsed = M.parseDeadlineDate(deadline)
-    if not parsed or parsed.month < 1 or parsed.month > 12 then
+    if not parsed or parsed.month < 1 or parsed.month > 12 or parsed.day < 1 or parsed.day > 31 then
         return ""
     end
 
     local ty, tm, td = M.todayYMD()
-    local todayStart = os.time({ year = ty, month = tm, day = td, hour = 0, min = 0, sec = 0 })
-    local targetStart = os.time({ year = parsed.year, month = parsed.month, day = parsed.day, hour = 0, min = 0, sec = 0 })
-    local dayDiff = math.floor(((targetStart - todayStart) / 86400) + 0.5)
+    local todayNoon = os.time({ year = ty, month = tm, day = td, hour = 12, min = 0, sec = 0 })
+    local targetNoon = os.time({ year = parsed.year, month = parsed.month, day = parsed.day, hour = 12, min = 0, sec = 0 })
+    local dayDiff = math.floor(((targetNoon - todayNoon) / 86400) + 0.5)
 
     if dayDiff == 0 then
         return noctalia.tr("deadline.today")
     elseif dayDiff == 1 then
         return noctalia.tr("deadline.tomorrow")
     elseif dayDiff > 1 and dayDiff <= 7 then
-        local targetDate = os.date("*t", targetStart)
+        local targetDate = os.date("*t", targetNoon)
         local wday = targetDate and targetDate.wday or 1
         return M.DAY_NAMES[wday] or ""
     end
 
     local monthLabel = M.MONTH_SHORT[parsed.month] or tostring(parsed.month)
-    if parsed.year ~= ty and dayDiff > 330 then
+    if parsed.year ~= ty and math.abs(dayDiff) > 330 then
         return string.format("%s %d, %d", monthLabel, parsed.day, parsed.year)
     end
     return string.format("%s %d", monthLabel, parsed.day)
@@ -295,9 +295,11 @@ end
 local intentSeq = 0
 function M.sendPanelIntent(action: string, payload: { [string]: any }?)
     intentSeq += 1
+    local nowMs = math.floor(noctalia.nowMs())
     local msg: { [string]: any } = {
         action = action,
-        nonce = tostring(math.floor(noctalia.nowMs())) .. "-" .. tostring(intentSeq),
+        nonce = tostring(nowMs) .. "-" .. tostring(intentSeq),
+        sentAtMs = nowMs,
     }
     if type(payload) == "table" then
         for k, v in pairs(payload) do

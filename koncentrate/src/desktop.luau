@@ -59,17 +59,22 @@ local function desktopTaskRow(task: any, parentGroup: any?, phaseColor: string, 
     }
     if deadlineBadge ~= "" then
         table.insert(textStack, ui.row({
-            key = "ddl-" .. task.id,
-            paddingH = 6,
-            paddingV = 1,
-            radius = 8,
-            fill = "on_surface/0.12",
+            key = "ddl-wrap-" .. task.id,
+            align = "center",
         }, {
-            ui.label({
-                text = deadlineBadge,
-                fontSize = 10,
-                color = "on_surface/0.7",
-                maxLines = 1,
+            ui.row({
+                key = "ddl-" .. task.id,
+                paddingH = 6,
+                paddingV = 1,
+                radius = 8,
+                fill = "on_surface/0.12",
+            }, {
+                ui.label({
+                    text = deadlineBadge,
+                    fontSize = 10,
+                    color = "on_surface/0.7",
+                    maxLines = 1,
+                }),
             }),
         }))
     end
@@ -247,19 +252,19 @@ local function render()
         ui.column({
             key = "desk-todo-section",
             flexGrow = 1,
-            gap = 5,
+            gap = 3,
             align = "stretch",
         }, {
             ui.row({ gap = 6, align = "center" }, {
                 ui.label({
                     text = noctalia.tr("todo.title"),
-                    fontSize = 14,
+                    fontSize = 15,
                     fontWeight = "bold",
                     color = "on_surface",
                 }),
                 ui.label({
                     text = string.format("(%d/%d)", tasks.done or 0, tasks.total or 0),
-                    fontSize = 12,
+                    fontSize = 11,
                     color = "on_surface/0.55",
                     flexGrow = 1,
                 }),
@@ -277,9 +282,12 @@ local function render()
                 ui.button({
                     key = "desk-new-task",
                     glyph = "plus",
+                    glyphSize = 13,
                     text = noctalia.tr("todo.new_task"),
+                    fontSize = 11,
                     variant = "ghost",
-                    controlSize = "sm",
+                    height = 24,
+                    opacity = 0.75,
                     onClick = function()
                         openPanelFor("new_task")
                     end,
@@ -287,9 +295,12 @@ local function render()
                 ui.button({
                     key = "desk-new-group",
                     glyph = "folder-plus",
+                    glyphSize = 13,
                     text = noctalia.tr("todo.new_group"),
+                    fontSize = 11,
                     variant = "ghost",
-                    controlSize = "sm",
+                    height = 24,
+                    opacity = 0.75,
                     onClick = function()
                         openPanelFor("new_group")
                     end,
@@ -298,8 +309,11 @@ local function render()
                 ui.button({
                     key = "desk-clear-done",
                     glyph = "trash",
+                    glyphSize = 13,
                     variant = "ghost",
-                    controlSize = "sm",
+                    width = 24,
+                    height = 24,
+                    opacity = 0.75,
                     enabled = (tasks.done or 0) > 0,
                     tooltip = noctalia.tr("todo.clear_done"),
                     onClick = function()

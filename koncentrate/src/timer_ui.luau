@@ -12,7 +12,7 @@ local function phasePill(keyPrefix: string, label: string, phaseIndex: number, a
     return ui.row({
         key = keyPrefix .. "-pill-" .. tostring(phaseIndex),
         height = 24,
-        paddingH = 9,
+        paddingH = 8,
         radius = 12,
         align = "center",
         justify = "center",
@@ -138,7 +138,7 @@ function M.render(timer: any, keyPrefix: string)
     -- 1. Phase pills (Pomodoro | Short Break | Long Break)
     local pillsRow = ui.row({
         key = keyPrefix .. "-pills",
-        gap = 6,
+        gap = 4,
         align = "center",
         justify = "center",
     }, {

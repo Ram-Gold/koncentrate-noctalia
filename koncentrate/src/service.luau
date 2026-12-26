@@ -58,6 +58,9 @@ local function loadChimeIfNeeded()
     loadedChimePath = path
     chimeReady = false
     noctalia.sound.load(CHIME_NAME, path, function(ok, err)
+        if loadedChimePath ~= path then
+            return
+        end
         chimeReady = ok == true
         if not chimeReady then
             noctalia.log("koncentrate: failed to load chime '" .. path .. "': " .. tostring(err))
@@ -549,8 +552,11 @@ local function handleCommand(cmd: any)
         end
         local trimmed = noctalia.string.trim(cmd.taskName or "")
         if trimmed == "" then
-            -- Empty name on commit removes the item (1:1 with Plasma commitEdit)
-            removeById(cmd.id)
+            -- Empty name on commit removes tasks or empty groups; preserve non-empty groups so children aren't lost
+            local hasChildren = (item.type == "group" and type(item.children) == "table" and #item.children > 0)
+            if not hasChildren then
+                removeById(cmd.id)
+            end
         else
             item.taskName = trimmed
             if item.type == "task" and cmd.deadline ~= nil then
@@ -597,10 +603,14 @@ function onConfigChanged()
     local wasAtFull = (timerState == 0 and counterSeconds == initialSeconds)
     readConfig()
     loadChimeIfNeeded()
+    local clampedPhase = false
     if stateVal > (cfg.numberOfSessions * 2) then
         stateVal = 1
+        timerState = 0
+        resetTickClock()
+        clampedPhase = true
     end
-    if wasAtFull then
+    if wasAtFull or clampedPhase then
         resetTime()
     end
     publishTimer()
