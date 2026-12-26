@@ -45,7 +45,7 @@ Koncentrate combines a customizable Pomodoro timer with a grouped To-Do list in 
 | `show_notifications` | Send a desktop notification when each phase finishes. | `true` |
 | `show_time` (bar widget) | Show the countdown text beside the circular ring on the bar. | `true` |
 | `panel_height` (panel) | Height of the popup panel in pixels (400–860). | `580` |
-| `widget_width` / `widget_height` / `show_background` (desktop widget) | Customize desktop widget width (280–720 px), height (380–960 px), and card backdrop. | `352` / `540` / `true` |
+| `widget_width` / `widget_height` / `show_background` (desktop widget) | Customize desktop widget width (260–720 px), height (380–960 px), and card backdrop. | `320` / `540` / `true` |
 
 ### IPC Commands
 
@@ -64,4 +64,4 @@ noctalia msg panel-toggle ram-gold/koncentrate:panel
 
 - Tasks and groups are persisted locally in `tasks.json` inside Noctalia's plugin data directory (`noctalia.pluginDataDir()`).
 - Koncentrate makes no network requests and spawns no external processes.
-- Popup panel width is fixed by Noctalia's panel manifest (`376` px); popup panel height and desktop widget width/height are configurable in Settings.
+- Popup panel width is set in the panel manifest (`320` px); popup panel height and desktop widget width/height are configurable in Settings.

@@ -102,7 +102,7 @@ id              = "panel"
 entry           = "src/panel.luau"
 placement       = "attached"
 open_near_click = true
-width           = 376
+width           = 320
 height          = "content"
 max_height      = 900
 
@@ -124,8 +124,8 @@ entry = "src/desktop.luau"
     type            = "int"
     label_key       = "settings.desktop.width.label"
     description_key = "settings.desktop.width.description"
-    default         = 352
-    min             = 280
+    default         = 320
+    min             = 260
     max             = 720
 
     [[desktop_widget.setting]]

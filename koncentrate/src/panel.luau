@@ -468,7 +468,7 @@ local function floatingCalendarCard(phaseColor: string, onPhaseColor: string)
 
     local calBody = {
         quickPills,
-        ui.separator({}),
+        ui.box({ key = "cal-sep", height = 1, fill = "on_surface/0.16" }),
         monthHeader,
         weekdayRow,
     }
@@ -697,12 +697,21 @@ local function taskRow(task: any, parentGroup: any?, phaseColor: string, onPhase
     } or {})
 
     local textStack = {
-        ui.label({
+        ui.button({
             key = "lbl-" .. task.id,
             text = titleText,
+            variant = "ghost",
+            contentAlign = "start",
+            controlSize = "sm",
+            height = 22,
             fontSize = 13,
             color = isDone and "on_surface/0.48" or "on_surface",
-            maxLines = 2,
+            onClick = function()
+                beginEditExisting(task)
+            end,
+            onRightClick = function()
+                openItemMenu(task)
+            end,
         }),
     }
 
@@ -759,12 +768,7 @@ local function taskRow(task: any, parentGroup: any?, phaseColor: string, onPhase
         key = "txt-" .. task.id,
         flexGrow = 1,
         gap = 2,
-        onClick = function()
-            beginEditExisting(task)
-        end,
-        onRightClick = function()
-            openItemMenu(task)
-        end,
+        align = "stretch",
     }, textStack))
     table.insert(rowChildren, ui.row({
         key = "del-" .. task.id,
@@ -783,17 +787,14 @@ local function taskRow(task: any, parentGroup: any?, phaseColor: string, onPhase
 
     return ui.row({
         key = "task-row-" .. task.id .. (isDone and "-d" or "") .. (task.backgroundColor or ""),
-        gap = 8,
+        gap = 6,
         align = "center",
-        paddingV = 6,
+        paddingV = 5,
         paddingH = 8,
         radius = isChild and 8 or 12,
         fill = rowFill,
         border = isChild and nil or "outline_variant/0.25",
         borderWidth = isChild and 0 or 1,
-        onRightClick = function()
-            openItemMenu(task)
-        end,
     }, rowChildren)
 end
 
@@ -830,13 +831,10 @@ local function groupCard(group: any, phaseColor: string, onPhaseColor: string)
         }, {
             ui.row({
                 key = "grp-hdr-" .. group.id .. (isCollapsed and "-c" or "-o") .. (group.backgroundColor or ""),
-                gap = 6,
+                gap = 5,
                 align = "center",
-                paddingV = 7,
+                paddingV = 5,
                 paddingH = 8,
-                onRightClick = function()
-                    openItemMenu(group)
-                end,
             }, {
                 ui.dragSource({
                     key = "grip-" .. group.id,
@@ -884,8 +882,14 @@ local function groupCard(group: any, phaseColor: string, onPhaseColor: string)
                         color = accentColor,
                     }),
                 }),
-                ui.column({
+                ui.button({
                     key = "gtitle-" .. group.id,
+                    text = group.taskName or "",
+                    variant = "ghost",
+                    contentAlign = "start",
+                    controlSize = "sm",
+                    height = 24,
+                    fontSize = 13,
                     flexGrow = 1,
                     onClick = function()
                         beginEditExisting(group)
@@ -893,14 +897,6 @@ local function groupCard(group: any, phaseColor: string, onPhaseColor: string)
                     onRightClick = function()
                         openItemMenu(group)
                     end,
-                }, {
-                    ui.label({
-                        text = group.taskName or "",
-                        fontSize = 13,
-                        fontWeight = "bold",
-                        color = "on_surface",
-                        maxLines = 1,
-                    }),
                 }),
                 ui.row({
                     key = "gbadge-" .. group.id,
@@ -964,10 +960,10 @@ local function rootInsertZone(index: number)
         accepts = { DRAG_TASK, DRAG_GROUP },
         value = "root:" .. tostring(index),
         onDrop = "onItemDropped",
-        height = 3,
-        radius = 6,
+        height = 2,
+        radius = 4,
         expandOnDrag = true,
-        hitSlop = 14,
+        hitSlop = 12,
     })
 end
 
@@ -1061,7 +1057,7 @@ render = function()
     -- Footer: + New Task | + New Group | spacer | Trash (clear completed)
     local footer = ui.row({
         key = "todo-footer",
-        gap = 8,
+        gap = 4,
         align = "center",
     }, {
         ui.button({
@@ -1098,6 +1094,25 @@ render = function()
         }),
     })
 
+    local todoSection = ui.column({
+        key = "todo-section",
+        flexGrow = 1,
+        gap = 5,
+        align = "stretch",
+    }, {
+        todoHeader,
+        ui.box({ key = "todo-top-sep", height = 1, fill = "on_surface/0.16" }),
+        ui.scroll({
+            key = "todo-scroll",
+            flexGrow = 1,
+            gap = 1,
+            align = "stretch",
+            justify = "start",
+        }, listItems),
+        ui.box({ key = "todo-bot-sep", height = 1, fill = "on_surface/0.16" }),
+        footer,
+    })
+
     panel.render(ui.column({
         key = "koncentrate-panel-root",
         height = panelHeight,
@@ -1105,18 +1120,7 @@ render = function()
         align = "stretch",
     }, {
         timerUi.render(timer, "panel"),
-        ui.box({ height = 4 }),
-        todoHeader,
-        ui.separator({}),
-        ui.scroll({
-            key = "todo-scroll",
-            flexGrow = 1,
-            gap = 2,
-            align = "stretch",
-            justify = "start",
-        }, listItems),
-        ui.separator({}),
-        footer,
+        todoSection,
     }))
 end
 

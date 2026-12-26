@@ -203,7 +203,7 @@ local function render()
     local tasks = tasksData or { tree = {}, done = 0, total = 0 }
     local tree = tasks.tree or {}
 
-    local width = math.max(280, math.min(720, math.floor(tonumber(noctalia.getConfig("widget_width")) or 352)))
+    local width = math.max(260, math.min(720, math.floor(tonumber(noctalia.getConfig("widget_width")) or 320)))
     local height = math.max(380, math.min(960, math.floor(tonumber(noctalia.getConfig("widget_height")) or 540)))
     local showBg = noctalia.getConfig("show_background") ~= false
     local phaseColor, onPhaseColor = common.phaseColors(timer.stateVal or 1, timer.numberOfSessions or 5)
@@ -235,7 +235,7 @@ local function render()
         key = "koncentrate-desktop-root",
         width = width,
         height = height,
-        padding = 16,
+        padding = 14,
         gap = 10,
         radius = 16,
         fill = showBg and "surface/0.88" or "surface/0.0",
@@ -244,62 +244,68 @@ local function render()
         align = "stretch",
     }, {
         timerUi.render(timer, "desk"),
-        ui.box({ height = 4 }),
-        ui.row({ gap = 6, align = "center" }, {
-            ui.label({
-                text = noctalia.tr("todo.title"),
-                fontSize = 14,
-                fontWeight = "bold",
-                color = "on_surface",
-            }),
-            ui.label({
-                text = string.format("(%d/%d)", tasks.done or 0, tasks.total or 0),
-                fontSize = 12,
-                color = "on_surface/0.55",
-                flexGrow = 1,
-            }),
-        }),
-        ui.separator({}),
-        ui.scroll({
-            key = "desk-todo-scroll",
+        ui.column({
+            key = "desk-todo-section",
             flexGrow = 1,
-            gap = 6,
+            gap = 5,
             align = "stretch",
-            justify = "start",
-        }, listItems),
-        ui.separator({}),
-        ui.row({ gap = 6, align = "center" }, {
-            ui.button({
-                key = "desk-new-task",
-                glyph = "plus",
-                text = noctalia.tr("todo.new_task"),
-                variant = "ghost",
-                controlSize = "sm",
-                onClick = function()
-                    openPanelFor("new_task")
-                end,
+        }, {
+            ui.row({ gap = 6, align = "center" }, {
+                ui.label({
+                    text = noctalia.tr("todo.title"),
+                    fontSize = 14,
+                    fontWeight = "bold",
+                    color = "on_surface",
+                }),
+                ui.label({
+                    text = string.format("(%d/%d)", tasks.done or 0, tasks.total or 0),
+                    fontSize = 12,
+                    color = "on_surface/0.55",
+                    flexGrow = 1,
+                }),
             }),
-            ui.button({
-                key = "desk-new-group",
-                glyph = "folder-plus",
-                text = noctalia.tr("todo.new_group"),
-                variant = "ghost",
-                controlSize = "sm",
-                onClick = function()
-                    openPanelFor("new_group")
-                end,
-            }),
-            ui.spacer({ flexGrow = 1 }),
-            ui.button({
-                key = "desk-clear-done",
-                glyph = "trash",
-                variant = "ghost",
-                controlSize = "sm",
-                enabled = (tasks.done or 0) > 0,
-                tooltip = noctalia.tr("todo.clear_done"),
-                onClick = function()
-                    common.sendCmd("tasks_clear_done")
-                end,
+            ui.box({ key = "desk-top-sep", height = 1, fill = "on_surface/0.16" }),
+            ui.scroll({
+                key = "desk-todo-scroll",
+                flexGrow = 1,
+                gap = 4,
+                align = "stretch",
+                justify = "start",
+            }, listItems),
+            ui.box({ key = "desk-bot-sep", height = 1, fill = "on_surface/0.16" }),
+            ui.row({ gap = 4, align = "center" }, {
+                ui.button({
+                    key = "desk-new-task",
+                    glyph = "plus",
+                    text = noctalia.tr("todo.new_task"),
+                    variant = "ghost",
+                    controlSize = "sm",
+                    onClick = function()
+                        openPanelFor("new_task")
+                    end,
+                }),
+                ui.button({
+                    key = "desk-new-group",
+                    glyph = "folder-plus",
+                    text = noctalia.tr("todo.new_group"),
+                    variant = "ghost",
+                    controlSize = "sm",
+                    onClick = function()
+                        openPanelFor("new_group")
+                    end,
+                }),
+                ui.spacer({ flexGrow = 1 }),
+                ui.button({
+                    key = "desk-clear-done",
+                    glyph = "trash",
+                    variant = "ghost",
+                    controlSize = "sm",
+                    enabled = (tasks.done or 0) > 0,
+                    tooltip = noctalia.tr("todo.clear_done"),
+                    onClick = function()
+                        common.sendCmd("tasks_clear_done")
+                    end,
+                }),
             }),
         }),
     }))

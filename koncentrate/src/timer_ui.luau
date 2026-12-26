@@ -12,7 +12,7 @@ local function phasePill(keyPrefix: string, label: string, phaseIndex: number, a
     return ui.row({
         key = keyPrefix .. "-pill-" .. tostring(phaseIndex),
         height = 24,
-        paddingH = 10,
+        paddingH = 9,
         radius = 12,
         align = "center",
         justify = "center",
@@ -308,7 +308,7 @@ function M.render(timer: any, keyPrefix: string)
 
     return ui.column({
         key = keyPrefix .. "-timer-section",
-        gap = 12,
+        gap = 10,
         align = "stretch",
     }, {
         pillsRow,
