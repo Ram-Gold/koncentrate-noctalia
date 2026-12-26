@@ -1,9 +1,7 @@
 --!nonstrict
 -- Popup panel for Koncentrate.
--- Full 1:1 recreation of the KDE Plasma Koncentrate widget:
---   * Pomodoro Timer (phase pills, circle ring or progress bar, session dots, +1/reset/play/skip/-1)
---   * Grouped To-Do List with inline editing, deadlines, 12 right-click color tags,
---     drag-and-drop reordering/nesting, collapse/expand groups, and clear completed.
+-- Full 1:1 recreation of the KDE Plasma Koncentrate widget, upgraded with a
+-- floating month/day calendar date picker when adding or editing tasks.
 
 local common = require("./src/common.luau")
 local timerUi = require("./src/timer_ui.luau")
@@ -19,23 +17,31 @@ local editMode: string? = nil -- "edit" | "new_task" | "new_group"
 local editTargetId: string? = nil
 local editIsGroup = false
 local draftName = ""
-local draftMonth = 0 -- 0 = none, 1..12 = Jan..Dec
-local draftDay = ""
-local draftHour = ""
-local draftMinute = ""
+local draftDeadline = "" -- "YYYY-MM-DD" or ""
+local calYear = 2026
+local calMonth = 12
 
 local lastIntentNonce = ""
 local render: () -> ()
+
+local function syncCalendarToDeadline(deadline: string)
+    local parsed = common.parseDeadlineDate(deadline)
+    if parsed and parsed.year > 0 and parsed.month >= 1 and parsed.month <= 12 then
+        calYear = parsed.year
+        calMonth = parsed.month
+    else
+        local ty, tm, _ = common.todayYMD()
+        calYear = ty
+        calMonth = tm
+    end
+end
 
 local function clearEdit()
     editMode = nil
     editTargetId = nil
     editIsGroup = false
     draftName = ""
-    draftMonth = 0
-    draftDay = ""
-    draftHour = ""
-    draftMinute = ""
+    draftDeadline = ""
 end
 
 local function findItemInTree(id: string): (any?, any?)
@@ -61,16 +67,11 @@ local function beginEditExisting(item: any)
     editIsGroup = (item.type == "group")
     draftName = item.taskName or ""
     if not editIsGroup then
-        local parsed = common.parseDeadline(item.deadline)
-        draftMonth = parsed.month
-        draftDay = parsed.day
-        draftHour = parsed.hour
-        draftMinute = parsed.minute
+        local parsed = common.parseDeadlineDate(item.deadline)
+        draftDeadline = parsed and common.formatYMD(parsed.year, parsed.month, parsed.day) or ""
+        syncCalendarToDeadline(draftDeadline)
     else
-        draftMonth = 0
-        draftDay = ""
-        draftHour = ""
-        draftMinute = ""
+        draftDeadline = ""
     end
     render()
 end
@@ -80,10 +81,8 @@ local function beginNewTask()
     editTargetId = "__new_task__"
     editIsGroup = false
     draftName = ""
-    draftMonth = 0
-    draftDay = ""
-    draftHour = ""
-    draftMinute = ""
+    draftDeadline = ""
+    syncCalendarToDeadline("")
     render()
 end
 
@@ -92,10 +91,24 @@ local function beginNewGroup()
     editTargetId = "__new_group__"
     editIsGroup = true
     draftName = ""
-    draftMonth = 0
-    draftDay = ""
-    draftHour = ""
-    draftMinute = ""
+    draftDeadline = ""
+    render()
+end
+
+local function selectDeadline(ymd: string)
+    if draftDeadline == ymd then
+        draftDeadline = ""
+    else
+        draftDeadline = ymd
+        syncCalendarToDeadline(ymd)
+    end
+    render()
+end
+
+local function shiftCalendarMonth(delta: number)
+    local total = (calYear * 12 + (calMonth - 1)) + delta
+    calYear = math.floor(total / 12)
+    calMonth = (total % 12) + 1
     render()
 end
 
@@ -104,11 +117,10 @@ local function commitEdit()
         return
     end
     local trimmed = noctalia.string.trim(draftName)
-    local deadline = editIsGroup and "" or common.buildDeadline(draftMonth, draftDay, draftHour, draftMinute)
 
     if editMode == "new_task" then
         if trimmed ~= "" then
-            common.sendCmd("task_add", { taskName = trimmed, deadline = deadline })
+            common.sendCmd("task_add", { taskName = trimmed, deadline = draftDeadline })
         end
     elseif editMode == "new_group" then
         if trimmed ~= "" then
@@ -119,7 +131,7 @@ local function commitEdit()
         common.sendCmd("item_update", {
             id = editTargetId,
             taskName = trimmed,
-            deadline = editIsGroup and nil or deadline,
+            deadline = editIsGroup and nil or draftDeadline,
         })
     end
 
@@ -203,10 +215,6 @@ end
 
 -- ── Drag and Drop Handler ────────────────────────────────────────────────────
 
--- Drop zone values:
---   "root:<index>"          -> insert dragged item at root position <index>
---   "nest:<groupId>"        -> append dragged task inside <groupId>
---   "child:<groupId>:<idx>" -> insert dragged task inside <groupId> at child <idx>
 function onItemDropped(payload: string, value: string)
     if type(payload) ~= "string" or type(value) ~= "string" then
         return
@@ -240,29 +248,347 @@ function onItemDropped(payload: string, value: string)
     end
 end
 
--- ── Inline Editor Card ───────────────────────────────────────────────────────
+-- ── Floating Task Composer + Calendar Picker Card ────────────────────────────
 
-local function monthOptions(): { string }
-    local opts = { noctalia.tr("deadline.none") }
-    for _, name in ipairs(common.MONTH_NAMES) do
-        table.insert(opts, name)
-    end
-    return opts
+local function quickDatePill(key: string, label: string, targetYmd: string, phaseColor: string)
+    local isSelected = (draftDeadline ~= "" and draftDeadline == targetYmd)
+    return ui.row({
+        key = key,
+        height = 30,
+        paddingH = 12,
+        radius = 8,
+        align = "center",
+        justify = "center",
+        fill = isSelected and (phaseColor .. "/0.22") or "surface_container_high/0.65",
+        border = isSelected and phaseColor or "outline_variant/0.55",
+        borderWidth = 1,
+        onClick = function()
+            selectDeadline(targetYmd)
+        end,
+    }, {
+        ui.label({
+            text = label,
+            fontSize = 12,
+            fontWeight = "bold",
+            color = isSelected and phaseColor or "on_surface",
+            maxLines = 1,
+        }),
+    })
 end
 
-local function editorCard(keySuffix: string, isGroup: boolean, isChild: boolean, tintColor: string?)
-    local rows = {
+local function floatingCalendarCard(phaseColor: string, onPhaseColor: string)
+    local tomorrowYmd = common.addDaysFromToday(1)
+    local in3DaysYmd = common.addDaysFromToday(3)
+    local nextWeekYmd = common.addDaysFromToday(7)
+    local in2WeeksYmd = common.addDaysFromToday(14)
+    local inMonthYmd = common.addMonthsFromToday(1)
+
+    local row3Pills = {
+        quickDatePill("q-month", noctalia.tr("deadline.in_a_month"), inMonthYmd, phaseColor),
+    }
+    if draftDeadline ~= "" then
+        table.insert(row3Pills, ui.row({
+            key = "q-clear",
+            height = 30,
+            paddingH = 10,
+            radius = 8,
+            align = "center",
+            justify = "center",
+            fill = "surface_container/0.4",
+            border = "outline_variant/0.45",
+            borderWidth = 1,
+            onClick = function()
+                draftDeadline = ""
+                render()
+            end,
+        }, {
+            ui.label({
+                text = noctalia.tr("deadline.clear"),
+                fontSize = 12,
+                color = "on_surface/0.65",
+                maxLines = 1,
+            }),
+        }))
+    end
+
+    -- Quick-pick pills section (exact layout of the calendar popover)
+    local quickPills = ui.column({
+        key = "cal-quick-pills",
+        gap = 6,
+        align = "start",
+    }, {
+        ui.row({ key = "cal-qp-1", gap = 6, align = "center" }, {
+            quickDatePill("q-tomorrow", noctalia.tr("deadline.tomorrow"), tomorrowYmd, phaseColor),
+            quickDatePill("q-3days", noctalia.tr("deadline.in_3_days"), in3DaysYmd, phaseColor),
+        }),
+        ui.row({ key = "cal-qp-2", gap = 6, align = "center" }, {
+            quickDatePill("q-nextweek", noctalia.tr("deadline.next_week"), nextWeekYmd, phaseColor),
+            quickDatePill("q-2weeks", noctalia.tr("deadline.in_2_weeks"), in2WeeksYmd, phaseColor),
+        }),
+        ui.row({ key = "cal-qp-3", gap = 6, align = "center" }, row3Pills),
+    })
+
+    -- Month + Year header with < > navigation
+    local monthTitle = string.format("%s  %d", common.MONTH_FULL[calMonth] or "", calYear)
+    local monthHeader = ui.row({
+        key = "cal-header",
+        align = "center",
+        gap = 6,
+    }, {
+        ui.label({
+            text = monthTitle,
+            fontSize = 14,
+            fontWeight = "bold",
+            color = "on_surface",
+            flexGrow = 1,
+            maxLines = 1,
+        }),
         ui.row({
-            key = "edit-top-" .. keySuffix,
+            key = "cal-prev",
+            width = 26,
+            height = 26,
+            radius = 8,
+            align = "center",
+            justify = "center",
+            tooltip = noctalia.tr("deadline.prev_month"),
+            onClick = function()
+                shiftCalendarMonth(-1)
+            end,
+        }, {
+            ui.glyph({ name = "chevron-left", size = 15, color = "on_surface/0.8" }),
+        }),
+        ui.row({
+            key = "cal-next",
+            width = 26,
+            height = 26,
+            radius = 8,
+            align = "center",
+            justify = "center",
+            tooltip = noctalia.tr("deadline.next_month"),
+            onClick = function()
+                shiftCalendarMonth(1)
+            end,
+        }, {
+            ui.glyph({ name = "chevron-right", size = 15, color = "on_surface/0.8" }),
+        }),
+    })
+
+    -- Weekday headers: Su Mo Tu We Th Fr Sa
+    local weekdayCells = {}
+    for idx, wd in ipairs(common.WEEKDAY_SHORT) do
+        table.insert(weekdayCells, ui.row({
+            key = "cal-wd-" .. tostring(idx),
+            flexGrow = 1,
+            height = 22,
+            align = "center",
+            justify = "center",
+        }, {
+            ui.label({
+                text = wd,
+                fontSize = 11,
+                color = "on_surface/0.45",
+                textAlign = "center",
+                maxLines = 1,
+            }),
+        }))
+    end
+    local weekdayRow = ui.row({ key = "cal-weekdays", gap = 2, align = "center" }, weekdayCells)
+
+    -- Calendar day grid
+    local ty, tm, td = common.todayYMD()
+    local firstWday = common.firstWeekdayOfMonth(calYear, calMonth) -- 1=Sun .. 7=Sat
+    local totalDays = common.daysInMonth(calYear, calMonth)
+    local leadingBlanks = firstWday - 1
+    local totalSlots = leadingBlanks + totalDays
+    local numWeeks = math.ceil(totalSlots / 7)
+
+    local weekRows = {}
+    local dayNum = 1
+    for w = 1, numWeeks do
+        local cells = {}
+        for col = 1, 7 do
+            local slotIdx = (w - 1) * 7 + col
+            if slotIdx <= leadingBlanks or dayNum > totalDays then
+                table.insert(cells, ui.box({
+                    key = string.format("cal-empty-%d-%d", w, col),
+                    flexGrow = 1,
+                    height = 30,
+                }))
+            else
+                local d = dayNum
+                local ymd = common.formatYMD(calYear, calMonth, d)
+                local cmp = common.compareYMD(calYear, calMonth, d, ty, tm, td)
+                local isToday = (cmp == 0)
+                local isPast = (cmp < 0)
+                local isSelected = (draftDeadline == ymd)
+
+                local textColor
+                local fontWeight = "bold"
+                if isSelected then
+                    textColor = onPhaseColor
+                elseif isToday then
+                    textColor = "primary"
+                elseif isPast then
+                    textColor = "on_surface/0.3"
+                    fontWeight = "normal"
+                else
+                    textColor = "on_surface"
+                end
+
+                table.insert(cells, ui.row({
+                    key = "cal-day-" .. ymd .. (isSelected and "-s" or ""),
+                    flexGrow = 1,
+                    height = 30,
+                    radius = 8,
+                    align = "center",
+                    justify = "center",
+                    fill = isSelected and phaseColor or "surface_container/0.0",
+                    onClick = function()
+                        selectDeadline(ymd)
+                    end,
+                }, {
+                    ui.label({
+                        text = tostring(d),
+                        fontSize = 13,
+                        fontWeight = fontWeight,
+                        color = textColor,
+                        textAlign = "center",
+                        maxLines = 1,
+                    }),
+                }))
+                dayNum += 1
+            end
+        end
+        table.insert(weekRows, ui.row({
+            key = string.format("cal-week-%d-%d-%d", calYear, calMonth, w),
+            gap = 2,
+            align = "center",
+        }, cells))
+    end
+
+    local calBody = {
+        quickPills,
+        ui.separator({}),
+        monthHeader,
+        weekdayRow,
+    }
+    for _, wr in ipairs(weekRows) do
+        table.insert(calBody, wr)
+    end
+
+    return ui.column({
+        key = "floating-calendar-card",
+        gap = 8,
+        padding = 12,
+        radius = 14,
+        fill = "surface_container_highest",
+        border = "outline_variant/0.55",
+        borderWidth = 1,
+        align = "stretch",
+    }, calBody)
+end
+
+-- Full floating composer overlay shown when adding or editing a task
+local function taskComposerView(phaseColor: string, onPhaseColor: string, panelHeight: number)
+    local isNew = (editMode == "new_task")
+    local selectedBadge = common.formatDeadlineBadge(draftDeadline)
+
+    local statusChip
+    if selectedBadge ~= "" then
+        statusChip = ui.row({
+            key = "composer-date-chip",
             gap = 6,
             align = "center",
+            paddingH = 8,
+            paddingV = 3,
+            radius = 8,
+            fill = phaseColor .. "/0.2",
+            border = phaseColor .. "/0.5",
+            borderWidth = 1,
         }, {
-            ui.input({
-                key = "edit-name-" .. keySuffix,
-                value = draftName,
-                placeholder = isGroup and noctalia.tr("todo.group_placeholder") or noctalia.tr("todo.task_placeholder"),
+            ui.glyph({ name = "calendar", size = 12, color = phaseColor }),
+            ui.label({
+                text = selectedBadge,
+                fontSize = 11,
+                fontWeight = "bold",
+                color = phaseColor,
+                maxLines = 1,
+            }),
+            ui.row({
+                key = "composer-date-clear",
+                width = 16,
+                height = 16,
+                align = "center",
+                justify = "center",
+                onClick = function()
+                    draftDeadline = ""
+                    render()
+                end,
+            }, {
+                ui.glyph({ name = "x", size = 11, color = phaseColor }),
+            }),
+        })
+    else
+        statusChip = ui.row({
+            key = "composer-no-date",
+            gap = 5,
+            align = "center",
+        }, {
+            ui.glyph({ name = "calendar", size = 12, color = "on_surface/0.45" }),
+            ui.label({
+                text = noctalia.tr("deadline.pick_hint"),
+                fontSize = 11,
+                color = "on_surface/0.5",
+                maxLines = 1,
+            }),
+        })
+    end
+
+    return ui.column({
+        key = "koncentrate-task-composer",
+        height = panelHeight,
+        gap = 12,
+        align = "stretch",
+    }, {
+        -- Top bar: Back / Title / Save
+        ui.row({ key = "composer-header", gap = 8, align = "center" }, {
+            ui.button({
+                key = "composer-back",
+                glyph = "arrow-left",
+                variant = "ghost",
                 controlSize = "sm",
+                tooltip = noctalia.tr("todo.cancel"),
+                onClick = function()
+                    clearEdit()
+                    render()
+                end,
+            }),
+            ui.label({
+                text = isNew and noctalia.tr("todo.new_task") or noctalia.tr("menu.edit"),
+                fontSize = 14,
+                fontWeight = "bold",
+                color = "on_surface",
                 flexGrow = 1,
+            }),
+            ui.button({
+                key = "composer-save",
+                glyph = "check",
+                text = noctalia.tr("todo.save"),
+                variant = "primary",
+                controlSize = "sm",
+                onClick = function()
+                    commitEdit()
+                end,
+            }),
+        }),
+
+        -- Task name input
+        ui.column({ key = "composer-input-wrap", gap = 6, align = "stretch" }, {
+            ui.input({
+                key = "composer-name-" .. tostring(editTargetId),
+                value = draftName,
+                placeholder = noctalia.tr("todo.task_placeholder"),
+                controlSize = "md",
                 focus = true,
                 onChange = function(v)
                     draftName = v or ""
@@ -272,132 +598,65 @@ local function editorCard(keySuffix: string, isGroup: boolean, isChild: boolean,
                     commitEdit()
                 end,
             }),
-            ui.button({
-                key = "edit-save-" .. keySuffix,
-                glyph = "check",
-                variant = "primary",
-                controlSize = "sm",
-                tooltip = noctalia.tr("todo.save"),
-                onClick = function()
-                    commitEdit()
-                end,
-            }),
-            ui.button({
-                key = "edit-cancel-" .. keySuffix,
-                glyph = "x",
-                variant = "ghost",
-                controlSize = "sm",
-                tooltip = noctalia.tr("todo.cancel"),
-                onClick = function()
-                    clearEdit()
-                    render()
-                end,
+            ui.row({ key = "composer-date-row", align = "center", gap = 6 }, {
+                statusChip,
             }),
         }),
-    }
 
-    -- Deadline row for tasks (Month select | Day | Hour : Minute | Clear)
-    if not isGroup then
-        local hasDeadline = (draftMonth > 0) or (draftDay ~= "") or (draftHour ~= "") or (draftMinute ~= "")
-        local deadlineControls = {
-            ui.glyph({ name = "clock", size = 13, color = "on_surface/0.5" }),
-            ui.select({
-                key = "edit-month-" .. keySuffix,
-                options = monthOptions(),
-                selectedIndex = draftMonth,
-                controlSize = "sm",
-                width = 82,
-                onChange = function(idx)
-                    draftMonth = tonumber(idx) or 0
-                    render()
-                end,
-            }),
-            ui.input({
-                key = "edit-day-" .. keySuffix,
-                value = draftDay,
-                placeholder = noctalia.tr("deadline.day"),
-                controlSize = "sm",
-                width = 44,
-                onChange = function(v)
-                    draftDay = string.gsub(v or "", "%D", "")
-                    if #draftDay > 2 then
-                        draftDay = string.sub(draftDay, 1, 2)
-                    end
-                end,
-                onSubmit = function()
-                    commitEdit()
-                end,
-            }),
-            ui.label({ text = "〡", fontSize = 11, color = "on_surface/0.35" }),
-            ui.input({
-                key = "edit-hour-" .. keySuffix,
-                value = draftHour,
-                placeholder = noctalia.tr("deadline.hour"),
-                controlSize = "sm",
-                width = 44,
-                onChange = function(v)
-                    draftHour = string.gsub(v or "", "%D", "")
-                    if #draftHour > 2 then
-                        draftHour = string.sub(draftHour, 1, 2)
-                    end
-                end,
-                onSubmit = function()
-                    commitEdit()
-                end,
-            }),
-            ui.label({ text = ":", fontSize = 11, color = "on_surface/0.45" }),
-            ui.input({
-                key = "edit-min-" .. keySuffix,
-                value = draftMinute,
-                placeholder = noctalia.tr("deadline.minute"),
-                controlSize = "sm",
-                width = 44,
-                onChange = function(v)
-                    draftMinute = string.gsub(v or "", "%D", "")
-                    if #draftMinute > 2 then
-                        draftMinute = string.sub(draftMinute, 1, 2)
-                    end
-                end,
-                onSubmit = function()
-                    commitEdit()
-                end,
-            }),
-        }
+        -- Floating date picker card
+        floatingCalendarCard(phaseColor, onPhaseColor),
+    })
+end
 
-        if hasDeadline then
-            table.insert(deadlineControls, ui.button({
-                key = "edit-clear-dl-" .. keySuffix,
-                glyph = "x",
-                variant = "ghost",
-                controlSize = "sm",
-                tooltip = noctalia.tr("deadline.clear"),
-                onClick = function()
-                    draftMonth = 0
-                    draftDay = ""
-                    draftHour = ""
-                    draftMinute = ""
-                    render()
-                end,
-            }))
-        end
-
-        table.insert(rows, ui.row({
-            key = "edit-deadline-" .. keySuffix,
-            gap = 4,
-            align = "center",
-        }, deadlineControls))
-    end
-
-    return ui.column({
-        key = "edit-card-" .. keySuffix,
+-- Compact inline group editor card (groups have no deadline)
+local function groupEditorCard(keySuffix: string, tintColor: string?)
+    return ui.row({
+        key = "edit-group-" .. keySuffix,
         gap = 6,
         padding = 8,
-        radius = isChild and 8 or 12,
+        radius = 12,
         fill = tintColor or "surface_container_high",
         border = "primary/0.45",
         borderWidth = 1,
-        align = "stretch",
-    }, rows)
+        align = "center",
+    }, {
+        ui.input({
+            key = "edit-gname-" .. keySuffix,
+            value = draftName,
+            placeholder = noctalia.tr("todo.group_placeholder"),
+            controlSize = "sm",
+            flexGrow = 1,
+            focus = true,
+            onChange = function(v)
+                draftName = v or ""
+            end,
+            onSubmit = function(v)
+                draftName = v or ""
+                commitEdit()
+            end,
+        }),
+        ui.button({
+            key = "edit-gsave-" .. keySuffix,
+            glyph = "check",
+            variant = "primary",
+            controlSize = "sm",
+            tooltip = noctalia.tr("todo.save"),
+            onClick = function()
+                commitEdit()
+            end,
+        }),
+        ui.button({
+            key = "edit-gcancel-" .. keySuffix,
+            glyph = "x",
+            variant = "ghost",
+            controlSize = "sm",
+            tooltip = noctalia.tr("todo.cancel"),
+            onClick = function()
+                clearEdit()
+                render()
+            end,
+        }),
+    })
 end
 
 -- ── Task & Group Rows ────────────────────────────────────────────────────────
@@ -408,7 +667,7 @@ local function effectiveColors(item: any, parentGroup: any?, phaseColor: string)
         hex = common.resolveColorHex(parentGroup.backgroundColor)
     end
     if hex ~= "" then
-        return hex .. "/0.22", hex
+        return hex .. "38", hex
     end
     return "surface_container", phaseColor
 end
@@ -416,11 +675,6 @@ end
 local function taskRow(task: any, parentGroup: any?, phaseColor: string, onPhaseColor: string)
     local isChild = parentGroup ~= nil
     local tintColor, accentColor = effectiveColors(task, parentGroup, phaseColor)
-
-    if editMode == "edit" and editTargetId == task.id then
-        return editorCard(task.id, false, isChild, tintColor)
-    end
-
     local isDone = task.done == true
     local titleText = isDone and common.strike(task.taskName or "") or (task.taskName or "")
     local deadlineBadge = common.formatDeadlineBadge(task.deadline)
@@ -487,45 +741,45 @@ local function taskRow(task: any, parentGroup: any?, phaseColor: string, onPhase
         table.insert(rowChildren, ui.box({ width = 10 }))
     end
     table.insert(rowChildren, ui.dragSource({
-            key = "grip-" .. task.id,
-            dragType = DRAG_TASK,
-            payload = task.id,
-            previewAncestor = 1,
-            liftFromLayout = true,
-            width = 16,
-            height = 20,
-            align = "center",
-            justify = "center",
-            tooltip = noctalia.tr("todo.drag_hint"),
-        }, {
-            ui.glyph({ name = "grip-vertical", size = 13, color = "on_surface/0.32" }),
-        }))
+        key = "grip-" .. task.id,
+        dragType = DRAG_TASK,
+        payload = task.id,
+        previewAncestor = 1,
+        liftFromLayout = true,
+        width = 16,
+        height = 20,
+        align = "center",
+        justify = "center",
+        tooltip = noctalia.tr("todo.drag_hint"),
+    }, {
+        ui.glyph({ name = "grip-vertical", size = 13, color = "on_surface/0.32" }),
+    }))
     table.insert(rowChildren, checkbox)
     table.insert(rowChildren, ui.column({
-            key = "txt-" .. task.id,
-            flexGrow = 1,
-            gap = 2,
-            onClick = function()
-                beginEditExisting(task)
-            end,
-            onRightClick = function()
-                openItemMenu(task)
-            end,
-        }, textStack))
+        key = "txt-" .. task.id,
+        flexGrow = 1,
+        gap = 2,
+        onClick = function()
+            beginEditExisting(task)
+        end,
+        onRightClick = function()
+            openItemMenu(task)
+        end,
+    }, textStack))
     table.insert(rowChildren, ui.row({
-            key = "del-" .. task.id,
-            width = 20,
-            height = 20,
-            radius = 6,
-            align = "center",
-            justify = "center",
-            tooltip = noctalia.tr("menu.delete"),
-            onClick = function()
-                common.sendCmd("item_remove", { id = task.id })
-            end,
-        }, {
-            ui.glyph({ name = "x", size = 13, color = "on_surface/0.4" }),
-        }))
+        key = "del-" .. task.id,
+        width = 20,
+        height = 20,
+        radius = 6,
+        align = "center",
+        justify = "center",
+        tooltip = noctalia.tr("menu.delete"),
+        onClick = function()
+            common.sendCmd("item_remove", { id = task.id })
+        end,
+    }, {
+        ui.glyph({ name = "x", size = 13, color = "on_surface/0.4" }),
+    }))
 
     return ui.row({
         key = "task-row-" .. task.id .. (isDone and "-d" or "") .. (task.backgroundColor or ""),
@@ -563,8 +817,8 @@ local function groupCard(group: any, phaseColor: string, onPhaseColor: string)
     local children = type(group.children) == "table" and group.children or {}
 
     local headerNode
-    if editMode == "edit" and editTargetId == group.id then
-        headerNode = editorCard(group.id, true, false, tintColor)
+    if editMode == "edit" and editIsGroup and editTargetId == group.id then
+        headerNode = groupEditorCard(group.id, tintColor)
     else
         headerNode = ui.dropZone({
             key = "grp-nest-" .. group.id,
@@ -734,6 +988,13 @@ render = function()
     local tree = tasks.tree or {}
 
     local phaseColor, onPhaseColor = common.phaseColors(timer.stateVal or 1, timer.numberOfSessions or 5)
+    local panelHeight = math.max(400, math.min(860, math.floor(tonumber(noctalia.getConfig("panel_height")) or 580)))
+
+    -- When adding or editing a task, present the floating composer + calendar card cleanly
+    if editMode == "new_task" or (editMode == "edit" and not editIsGroup) then
+        panel.render(taskComposerView(phaseColor, onPhaseColor, panelHeight))
+        return
+    end
 
     -- To-Do header
     local todoHeader = ui.row({
@@ -768,7 +1029,7 @@ render = function()
     -- Task list items + drag-and-drop insertion zones
     local listItems = {}
     if editMode == "new_group" then
-        table.insert(listItems, editorCard("new-group", true, false, nil))
+        table.insert(listItems, groupEditorCard("new-group", nil))
     end
 
     for idx, item in ipairs(tree) do
@@ -780,10 +1041,6 @@ render = function()
         end
     end
     table.insert(listItems, rootInsertZone(#tree + 1))
-
-    if editMode == "new_task" then
-        table.insert(listItems, editorCard("new-task", false, false, nil))
-    end
 
     if #tree == 0 and editMode == nil then
         table.insert(listItems, ui.column({
@@ -843,7 +1100,7 @@ render = function()
 
     panel.render(ui.column({
         key = "koncentrate-panel-root",
-        flexGrow = 1,
+        height = panelHeight,
         gap = 10,
         align = "stretch",
     }, {
@@ -895,6 +1152,10 @@ end
 
 function onClose()
     clearEdit()
+end
+
+function onConfigChanged()
+    render()
 end
 
 noctalia.state.watch(common.STATE_TIMER, function(v)

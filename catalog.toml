@@ -8,5 +8,5 @@ author = "ram-gold"
 license = "GPL-3.0-or-later"
 icon = "clock"
 description = "Unified Pomodoro timer and grouped To-Do list with deadlines, color tags, and drag-and-drop."
-plugin_api = 56
+plugin_api = 55
 tags = ["bar", "panel", "desktop", "service", "productivity", "time"]

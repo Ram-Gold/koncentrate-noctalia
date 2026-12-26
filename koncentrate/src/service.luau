@@ -626,7 +626,7 @@ function onIpc(event: string, _payload: any)
         noctalia.log("koncentrate: unknown IPC event: " .. tostring(event))
         return
     end
-    common.sendCmd(mapped.op, mapped)
+    handleCommand(mapped)
 end
 
 noctalia.setUpdateInterval(250)

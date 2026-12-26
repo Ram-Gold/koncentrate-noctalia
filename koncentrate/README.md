@@ -26,7 +26,7 @@ Koncentrate combines a customizable Pomodoro timer with a grouped To-Do list in 
 ### To-Do List
 
 - Add standalone tasks or organize tasks inside collapsible groups with per-group completion badges.
-- Click any task or group title to rename it inline, and optionally attach a date and time deadline formatted relative to today.
+- Click any task or group title to rename it, and optionally pick a due date using the built-in quick-pick pills and month calendar.
 - Right-click any task or group in the panel to pick from 12 color tags, edit, toggle completion, or delete.
 - Drag items by their grip handle to reorder tasks and groups, or drop a task directly onto a group to nest it inside.
 - Click the trash button in the footer to clear all completed tasks at once.
@@ -44,7 +44,8 @@ Koncentrate combines a customizable Pomodoro timer with a grouped To-Do list in 
 | `chime_path` | Plugin-relative or absolute path to a custom chime audio file. | `assets/chime.mp3` |
 | `show_notifications` | Send a desktop notification when each phase finishes. | `true` |
 | `show_time` (bar widget) | Show the countdown text beside the circular ring on the bar. | `true` |
-| `widget_width` / `widget_height` / `show_background` (desktop widget) | Customize desktop widget dimensions and card backdrop. | `336` / `540` / `true` |
+| `panel_height` (panel) | Height of the popup panel in pixels (400–860). | `580` |
+| `widget_width` / `widget_height` / `show_background` (desktop widget) | Customize desktop widget width (280–720 px), height (380–960 px), and card backdrop. | `352` / `540` / `true` |
 
 ### IPC Commands
 
@@ -58,3 +59,9 @@ noctalia msg plugin ram-gold/koncentrate:service all add-minute
 noctalia msg plugin ram-gold/koncentrate:service all sub-minute
 noctalia msg panel-toggle ram-gold/koncentrate:panel
 ```
+
+## Notes
+
+- Tasks and groups are persisted locally in `tasks.json` inside Noctalia's plugin data directory (`noctalia.pluginDataDir()`).
+- Koncentrate makes no network requests and spawns no external processes.
+- Popup panel width is fixed by Noctalia's panel manifest (`376` px); popup panel height and desktop widget width/height are configurable in Settings.

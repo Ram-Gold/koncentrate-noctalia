@@ -20,7 +20,7 @@ local function effectiveColors(item: any, parentGroup: any?, phaseColor: string)
         hex = common.resolveColorHex(parentGroup.backgroundColor)
     end
     if hex ~= "" then
-        return hex .. "/0.22", hex
+        return hex .. "38", hex
     end
     return "surface_container", phaseColor
 end
@@ -83,7 +83,14 @@ local function desktopTaskRow(task: any, parentGroup: any?, phaseColor: string, 
         table.insert(rowChildren, ui.box({ width = 10 }))
     end
     table.insert(rowChildren, checkbox)
-    table.insert(rowChildren, ui.column({ flexGrow = 1, gap = 2 }, textStack))
+    table.insert(rowChildren, ui.column({
+            key = "dtxt-" .. task.id,
+            flexGrow = 1,
+            gap = 2,
+            onClick = function()
+                common.sendCmd("task_toggle", { id = task.id })
+            end,
+        }, textStack))
     table.insert(rowChildren, ui.row({
             key = "dedit-" .. task.id,
             width = 20,
@@ -107,9 +114,6 @@ local function desktopTaskRow(task: any, parentGroup: any?, phaseColor: string, 
         fill = rowFill,
         border = isChild and nil or "outline_variant/0.25",
         borderWidth = isChild and 0 or 1,
-        onClick = function()
-            common.sendCmd("task_toggle", { id = task.id })
-        end,
     }, rowChildren)
 end
 
@@ -199,8 +203,8 @@ local function render()
     local tasks = tasksData or { tree = {}, done = 0, total = 0 }
     local tree = tasks.tree or {}
 
-    local width = tonumber(noctalia.getConfig("widget_width")) or 336
-    local height = tonumber(noctalia.getConfig("widget_height")) or 540
+    local width = math.max(280, math.min(720, math.floor(tonumber(noctalia.getConfig("widget_width")) or 352)))
+    local height = math.max(380, math.min(960, math.floor(tonumber(noctalia.getConfig("widget_height")) or 540)))
     local showBg = noctalia.getConfig("show_background") ~= false
     local phaseColor, onPhaseColor = common.phaseColors(timer.stateVal or 1, timer.numberOfSessions or 5)
 

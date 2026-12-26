@@ -40,13 +40,16 @@
     "drag_hint": "Drag to reorder or drop into a group"
   },
   "deadline": {
-    "none": "Month",
-    "day": "DD",
-    "hour": "HH",
-    "minute": "MM",
-    "clear": "Clear deadline",
+    "clear": "Clear",
     "today": "Today",
-    "tomorrow": "Tomorrow"
+    "tomorrow": "Tomorrow",
+    "in_3_days": "In 3 days",
+    "next_week": "Next week",
+    "in_2_weeks": "In 2 weeks",
+    "in_a_month": "In a month",
+    "prev_month": "Previous month",
+    "next_month": "Next month",
+    "pick_hint": "Optional due date — pick below"
   },
   "menu": {
     "edit": "Edit",
@@ -115,6 +118,12 @@
       "show_time": {
         "label": "Show remaining time",
         "description": "Display the countdown text beside the circular ring in the bar."
+      }
+    },
+    "panel": {
+      "height": {
+        "label": "Panel height",
+        "description": "Height of the Koncentrate popup panel in pixels."
       }
     },
     "desktop": {

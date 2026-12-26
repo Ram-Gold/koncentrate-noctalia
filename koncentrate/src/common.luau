@@ -13,8 +13,6 @@ M.STATE_CMD = "koncentrate.cmd"
 M.STATE_PANEL_INTENT = "koncentrate.panel_intent"
 
 -- Exact 12 color tags from Plasma Koncentrate (Default + 11 palette colors).
--- Plasma stored "#40RRGGBB" for translucent tint and replaced "#40" -> "#ff" for solid accent.
--- Noctalia UiColor uses "#RRGGBB/alpha" (or solid "#RRGGBB"), so we store both cleanly.
 M.COLORS = {
     { id = "",       labelKey = "colors.default", hex = ""        },
     { id = "red",    labelKey = "colors.red",     hex = "#ff6b6b" },
@@ -37,8 +35,6 @@ for _, entry in ipairs(M.COLORS) do
     end
 end
 
--- Normalize either a color id ("red"), a Noctalia hex ("#ff6b6b"), or a legacy Plasma
--- "#40ff6b6b" string into a 6-digit "#rrggbb" hex string (or "" for default).
 function M.resolveColorHex(raw: string?): string
     if type(raw) ~= "string" or raw == "" then
         return ""
@@ -48,7 +44,6 @@ function M.resolveColorHex(raw: string?): string
     end
     if string.sub(raw, 1, 1) == "#" then
         if #raw == 9 then
-            -- Legacy Plasma #AARRGGBB -> #RRGGBB
             return "#" .. string.sub(raw, 4, 9)
         elseif #raw == 7 then
             return raw
@@ -70,10 +65,6 @@ function M.colorIdFromHex(raw: string?): string
     return ""
 end
 
--- Phase color roles matching Koncentrate's semantic colors:
---   Focus (Pomodoro) -> error / on_error     (Plasma negativeTextColor)
---   Short Break      -> primary / on_primary (Plasma positiveTextColor)
---   Long Break       -> secondary / on_secondary (Plasma neutralTextColor)
 function M.isBreak(stateVal: number): boolean
     return (stateVal % 2) == 0
 end
@@ -131,7 +122,6 @@ function M.strike(text: string): string
     return table.concat(out)
 end
 
--- Task stats helpers matching Plasma Koncentrate's getTaskStats() / getGroupStats()
 function M.getTaskStats(taskTree: any): (number, number)
     if type(taskTree) ~= "table" then
         return 0, 0
@@ -170,110 +160,119 @@ function M.getGroupStats(group: any): (number, number)
     return done, total
 end
 
--- ── Deadline parsing & formatting (1:1 with Plasma Koncentrate) ──────────────
+-- ── Date & Calendar Helpers (date-only: YYYY-MM-DD, compatible with legacy MM/DD) ──
 
-M.MONTH_NAMES = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
+M.MONTH_SHORT = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
+M.MONTH_FULL = {
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+}
+M.WEEKDAY_SHORT = { "Su", "Mo", "Tu", "We", "Th", "Fr", "Sa" }
 M.DAY_NAMES = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" }
 
-local function daysInMonth(year: number, month: number): number
-    -- Day 0 of next month gives the last day of `month`
+function M.todayYMD(): (number, number, number)
+    local now = os.date("*t")
+    return now.year, now.month, now.day
+end
+
+function M.daysInMonth(year: number, month: number): number
     local t = os.time({ year = year, month = month + 1, day = 0, hour = 12 })
     local d = os.date("*t", t)
     return d and d.day or 31
 end
 
--- Parse stored "MM/DD HH:MM" into { month, day, hour, minute } (1-based month, or 0 if empty)
-function M.parseDeadline(deadline: string?): { month: number, day: string, hour: string, minute: string }
+-- Returns 1-based weekday (1 = Sunday, ..., 7 = Saturday) for the 1st of (year, month)
+function M.firstWeekdayOfMonth(year: number, month: number): number
+    local t = os.time({ year = year, month = month, day = 1, hour = 12 })
+    local d = os.date("*t", t)
+    return d and d.wday or 1
+end
+
+function M.formatYMD(year: number, month: number, day: number): string
+    return string.format("%04d-%02d-%02d", year, month, day)
+end
+
+-- Shift today by `deltaDays` (or `deltaMonths` clamped to month length) -> "YYYY-MM-DD"
+function M.addDaysFromToday(deltaDays: number): string
+    local y, m, d = M.todayYMD()
+    local t = os.time({ year = y, month = m, day = d + deltaDays, hour = 12 })
+    local dt = os.date("*t", t)
+    return M.formatYMD(dt.year, dt.month, dt.day)
+end
+
+function M.addMonthsFromToday(deltaMonths: number): string
+    local y, m, d = M.todayYMD()
+    local totalMonths = (y * 12 + (m - 1)) + deltaMonths
+    local ny = math.floor(totalMonths / 12)
+    local nm = (totalMonths % 12) + 1
+    local nd = math.min(d, M.daysInMonth(ny, nm))
+    return M.formatYMD(ny, nm, nd)
+end
+
+-- Parse "YYYY-MM-DD" or legacy "MM/DD" / "MM/DD HH:MM" -> { year, month, day } or nil
+function M.parseDeadlineDate(deadline: string?): { year: number, month: number, day: number }?
     if type(deadline) ~= "string" or deadline == "" then
-        return { month = 0, day = "", hour = "", minute = "" }
+        return nil
     end
-    local mStr, dStr, hStr, minStr = string.match(deadline, "^(%d+)/(%d+)%s+(%d+):(%d+)$")
-    if mStr then
+    local yStr, mStr, dStr = string.match(deadline, "^(%d%d%d%d)%-(%d%d)%-(%d%d)")
+    if yStr then
         return {
+            year = tonumber(yStr) or 0,
             month = tonumber(mStr) or 0,
-            day = dStr,
-            hour = hStr,
-            minute = minStr,
+            day = tonumber(dStr) or 0,
         }
     end
-    local mOnly, dOnly = string.match(deadline, "^(%d+)/(%d+)$")
-    if mOnly then
-        return {
-            month = tonumber(mOnly) or 0,
-            day = dOnly,
-            hour = "",
-            minute = "",
-        }
+    local lmStr, ldStr = string.match(deadline, "^(%d+)/(%d+)")
+    if lmStr then
+        local ty, tm, _ = M.todayYMD()
+        local lm = tonumber(lmStr) or 1
+        local ld = tonumber(ldStr) or 1
+        local ly = (lm < tm) and (ty + 1) or ty
+        return { year = ly, month = lm, day = ld }
     end
-    return { month = 0, day = "", hour = "", minute = "" }
+    return nil
 end
 
--- Build normalized "MM/DD HH:MM" with exact year-rollover & day clamping from Plasma Koncentrate
-function M.buildDeadline(monthNum: number, dayText: string, hourText: string, minuteText: string): string
-    local dTrim = noctalia.string.trim(dayText or "")
-    if (monthNum or 0) <= 0 or dTrim == "" then
-        return ""
+function M.compareYMD(y1: number, m1: number, d1: number, y2: number, m2: number, d2: number): number
+    if y1 ~= y2 then
+        return y1 < y2 and -1 or 1
     end
-    local mVal = math.max(1, math.min(12, math.floor(monthNum)))
-    local dVal = tonumber(dTrim) or 0
-    local hVal = tonumber(noctalia.string.trim(hourText or "")) or 0
-    local minVal = tonumber(noctalia.string.trim(minuteText or "")) or 0
-
-    local now = os.date("*t")
-    local y = now.year
-    if mVal < now.month then
-        y += 1
+    if m1 ~= m2 then
+        return m1 < m2 and -1 or 1
     end
-    local maxDays = daysInMonth(y, mVal)
-    dVal = math.max(1, math.min(maxDays, math.floor(dVal)))
-    hVal = math.max(0, math.min(23, math.floor(hVal)))
-    minVal = math.max(0, math.min(59, math.floor(minVal)))
-
-    return string.format("%02d/%02d %02d:%02d", mVal, dVal, hVal, minVal)
+    if d1 ~= d2 then
+        return d1 < d2 and -1 or 1
+    end
+    return 0
 end
 
--- Format deadline badge identically to Plasma Koncentrate:
---   Today 〡 H:MM | Tomorrow 〡 H:MM | Mon 〡 H:MM (within 7 days) | Mon DD 〡 H:MM
+-- Format deadline badge (date-only: Today, Tomorrow, Weekday within 7 days, or "Mon DD")
 function M.formatDeadlineBadge(deadline: string?): string
-    if type(deadline) ~= "string" or deadline == "" then
+    local parsed = M.parseDeadlineDate(deadline)
+    if not parsed or parsed.month < 1 or parsed.month > 12 then
         return ""
     end
-    local parts = M.parseDeadline(deadline)
-    if parts.month < 1 or parts.month > 12 or parts.day == "" then
-        return deadline
-    end
-    local monthNum = parts.month
-    local dayNum = tonumber(parts.day) or 1
-    local hourNum = tonumber(parts.hour) or 0
-    local minNum = tonumber(parts.minute) or 0
 
-    local now = os.date("*t")
-    local y = now.year
-    if monthNum < now.month then
-        y += 1
-    end
-
-    local timeDisplay = ""
-    if not (hourNum == 0 and minNum == 0) then
-        timeDisplay = string.format(" 〡 %d:%02d", hourNum, minNum)
-    end
-
-    local todayStart = os.time({ year = now.year, month = now.month, day = now.day, hour = 0, min = 0, sec = 0 })
-    local deadlineDayStart = os.time({ year = y, month = monthNum, day = dayNum, hour = 0, min = 0, sec = 0 })
-    local dayDiff = math.floor(((deadlineDayStart - todayStart) / 86400) + 0.5)
+    local ty, tm, td = M.todayYMD()
+    local todayStart = os.time({ year = ty, month = tm, day = td, hour = 0, min = 0, sec = 0 })
+    local targetStart = os.time({ year = parsed.year, month = parsed.month, day = parsed.day, hour = 0, min = 0, sec = 0 })
+    local dayDiff = math.floor(((targetStart - todayStart) / 86400) + 0.5)
 
     if dayDiff == 0 then
-        return noctalia.tr("deadline.today") .. timeDisplay
+        return noctalia.tr("deadline.today")
     elseif dayDiff == 1 then
-        return noctalia.tr("deadline.tomorrow") .. timeDisplay
+        return noctalia.tr("deadline.tomorrow")
     elseif dayDiff > 1 and dayDiff <= 7 then
-        local targetDate = os.date("*t", deadlineDayStart)
+        local targetDate = os.date("*t", targetStart)
         local wday = targetDate and targetDate.wday or 1
-        return (M.DAY_NAMES[wday] or "") .. timeDisplay
+        return M.DAY_NAMES[wday] or ""
     end
 
-    local monthLabel = M.MONTH_NAMES[monthNum] or tostring(monthNum)
-    return string.format("%s %d%s", monthLabel, dayNum, timeDisplay)
+    local monthLabel = M.MONTH_SHORT[parsed.month] or tostring(parsed.month)
+    if parsed.year ~= ty and dayDiff > 330 then
+        return string.format("%s %d, %d", monthLabel, parsed.day, parsed.year)
+    end
+    return string.format("%s %d", monthLabel, parsed.day)
 end
 
 -- Send a command to the service with a unique nonce so identical consecutive commands fire.

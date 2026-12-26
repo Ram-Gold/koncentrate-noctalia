@@ -1,7 +1,7 @@
 id          = "ram-gold/koncentrate"
 name        = "Koncentrate"
 version     = "1.0.0"
-plugin_api  = 56
+plugin_api  = 55
 author      = "ram-gold"
 license     = "GPL-3.0-or-later"
 icon        = "clock"
@@ -102,8 +102,18 @@ id              = "panel"
 entry           = "src/panel.luau"
 placement       = "attached"
 open_near_click = true
-width           = 352
-height          = 580
+width           = 376
+height          = "content"
+max_height      = 900
+
+    [[panel.setting]]
+    key             = "panel_height"
+    type            = "int"
+    label_key       = "settings.panel.height.label"
+    description_key = "settings.panel.height.description"
+    default         = 580
+    min             = 400
+    max             = 860
 
 [[desktop_widget]]
 id    = "desktop"
@@ -114,9 +124,9 @@ entry = "src/desktop.luau"
     type            = "int"
     label_key       = "settings.desktop.width.label"
     description_key = "settings.desktop.width.description"
-    default         = 336
+    default         = 352
     min             = 280
-    max             = 520
+    max             = 720
 
     [[desktop_widget.setting]]
     key             = "widget_height"
@@ -124,8 +134,8 @@ entry = "src/desktop.luau"
     label_key       = "settings.desktop.height.label"
     description_key = "settings.desktop.height.description"
     default         = 540
-    min             = 400
-    max             = 760
+    min             = 380
+    max             = 960
 
     [[desktop_widget.setting]]
     key             = "show_background"
