@@ -1,0 +1,12 @@
+# Noctalia plugins catalog for Koncentrate.
+
+[[plugin]]
+id = "ram-gold/koncentrate"
+name = "Koncentrate"
+version = "1.0.0"
+author = "ram-gold"
+license = "GPL-3.0-or-later"
+icon = "clock"
+description = "Unified Pomodoro timer and grouped To-Do list with deadlines, color tags, and drag-and-drop."
+plugin_api = 56
+tags = ["bar", "panel", "desktop", "service", "productivity", "time"]
